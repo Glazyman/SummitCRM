@@ -22,6 +22,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const workspaceId = member.workspace_id
     const isAdmin = ['super_admin', 'admin'].includes(member.role)
     const currentUserId = user.id
+    const adminClient = createAdminClient()
 
     const [leadRes, batchesRes, activityRes, notesRes, emailsRes, followUpsRes, callsRes, membersRes, tagsRes, allTagsRes] = await Promise.all([
       supabase
@@ -38,7 +39,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
       supabase.from('follow_ups').select('id, title, notes, due_at, completed_at, assigned_to').eq('lead_id', id).order('due_at', { ascending: true }),
       supabase.from('call_logs').select('id, outcome, duration_sec, notes, called_at, logged_by').eq('lead_id', id).order('called_at', { ascending: false }),
       supabase.from('workspace_members').select('user_id, role, is_active').eq('workspace_id', workspaceId),
-      supabase.from('lead_tags').select('tags(id, name, color)').eq('lead_id', id),
+      // Service role on purpose: lead_tags' RLS policy evaluates the leads policy
+      // for every lead in the workspace (~4s per open). Safe because nothing is
+      // returned until the workspace (404) and rep-assignment (403) checks below.
+      adminClient.from('lead_tags').select('tags(id, name, color)').eq('lead_id', id),
       supabase.from('tags').select('id, name, color').eq('workspace_id', workspaceId).order('name'),
     ])
 
@@ -54,7 +58,6 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const memberRows = (membersRes.data ?? []) as Array<{ user_id: string; role: string; is_active: boolean }>
     const memberIds  = memberRows.filter(m => m.is_active).map(m => m.user_id)
     const roleById   = new Map(memberRows.map((m) => [m.user_id, m.role]))
-    const adminClient = createAdminClient()
     const usersById = await getUsersById(adminClient, workspaceId, memberRows.map(m => m.user_id))
 
     const batchNames = new Map(
