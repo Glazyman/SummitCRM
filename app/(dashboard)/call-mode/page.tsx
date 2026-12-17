@@ -1,5 +1,4 @@
 import { selectAll } from '@/lib/supabase/select-all'
-import { firstCalls } from '@/lib/first-calls'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
@@ -81,9 +80,11 @@ export default async function CallModePage({ searchParams }: PageProps) {
         .select('settings')
         .eq('id', actor.workspaceId)
         .single(),
-      selectAll<{ lead_id: string; called_at: string }>((from, to) => admin.from('call_logs')
-        .select('lead_id, called_at').eq('workspace_id', actor.workspaceId).eq('logged_by', actor.userId)
-        .order('id').range(from, to)).then(rows => ({ data: firstCalls(rows).filter(c => Date.parse(c.called_at) >= startOfToday.getTime()).length })),
+      // Distinct leads called today, recalls included (unlike the dashboard).
+      selectAll<{ lead_id: string }>((from, to) => admin.from('call_logs')
+        .select('lead_id').eq('workspace_id', actor.workspaceId).eq('logged_by', actor.userId)
+        .gte('called_at', startOfToday.toISOString())
+        .order('id').range(from, to)).then(rows => ({ data: new Set(rows.map(c => c.lead_id)).size })),
       admin
         .from('workspace_members')
         .select('user_id')

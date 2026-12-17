@@ -87,6 +87,9 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       calls:              new Set(calls.map(c => c.lead_id)).size,
+      // Distinct leads called today, recalls included — the Call Mode counter.
+      // Everything else in this response counts first-ever calls only.
+      leadsCalledToday:   new Set(inCallPeriod(history, startOfToday.toISOString(), range.end).map(c => c.lead_id)).size,
       callsByOutcome,
       followUpsPending:   followUps.filter(f => !f.completed_at).length,
       followUpsOverdue:   followUps.filter(f => !f.completed_at && new Date(f.due_at) < now).length,

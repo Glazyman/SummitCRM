@@ -1763,9 +1763,15 @@ The lead side-panel/detail **edit** mode only exposed a single email + single ph
 
 ---
 
+### Session 2026-12-17 (Call Mode "not saving calls" report)
+- **Calls were saving** (60 rows on 12-17 by 11 AM ET, no failed inserts). The "Today N/100" counter counts first-ever calls only (2026-10-21 definition), so a rep working the "Everything"/retry queue saw 9 of 60. **Changed per owner:** the Call Mode counter (setup + live) now counts distinct leads called today, recalls included (`leadsCalledToday` in `/api/rep/my-stats`). Dashboard and analytics stay first-call-only, so they can show a lower number.
+- **Fixed:** `call_sessions` totals were written only on "End session", so abandoned sessions showed 0 logged. The client now saves running tallies 500ms after each change; the PATCH route ignores a running save once `ended_at` is set. Older unended sessions are not backfilled.
+
 ### Session 2026-12-16 (Call Mode outage + slow lead panel)
 - **Outage ~14:40–14:58 UTC:** Postgres statement timeouts → "The queue failed to load" in Call Mode. Very likely cause: cron job 2 POSTs every 2 min to the `process-email-queue` Edge Function, which is not deployed (404), and `net._http_response` had bloated to 117 MB for ~115 rows, so every pg_net TTL cleanup scanned the whole heap (up to ~7s).
-- **PENDING (not applied yet):** `select cron.alter_job(2, active := false); truncate net._http_response;`
+- **Applied 2026-12-16 by the owner in the SQL Editor:** `select cron.alter_job(2, active := false); truncate net._http_response;` Table went 117 MB → 32 kB; cleanup lookup ~6.9s → <1ms. Don't re-enable job 2 without deploying its function. The Supabase MCP connector declined this SQL each time.
+- **Later the same day (owner):** compute resized Nano → Micro; cron jobs 2, 3, 4 and 7 (email queue, daily digest, check-follow-ups, email unlock) unscheduled for good. Migration 20260507000011 still contains their `cron.schedule` calls; don't re-run it.
+- **Still open:** the Supabase dashboard warned the project was about to deplete its Disk IO budget (baseline 5 MB/s, i.e. a very small compute size).
 - **No Edge Functions are deployed** in the live project, so cron jobs 3 (daily digest) and 4 (check-follow-ups) also do nothing.
 - **`GET /api/leads/[id]/full`:** lead_tags is now read with the service-role client. Its RLS policy evaluated the leads policy for every lead (~4s per open). The route's existing workspace 404 / rep 403 checks still gate the response.
 

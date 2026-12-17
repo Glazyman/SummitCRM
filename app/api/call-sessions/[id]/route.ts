@@ -42,7 +42,10 @@ export async function PATCH(
     return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })
   }
 
-  const { error } = await admin.from('call_sessions').update(patch).eq('id', id)
+  let update = admin.from('call_sessions').update(patch).eq('id', id)
+  // A late running-tally save must not overwrite the final totals.
+  if (body?.ended !== true) update = update.is('ended_at', null)
+  const { error } = await update
   if (error) {
     console.error('[PATCH /api/call-sessions/[id]]', error)
     return NextResponse.json({ error: 'Failed to update session' }, { status: 500 })

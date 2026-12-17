@@ -292,11 +292,11 @@ export function CallModeClient({
     setError(null)
 
     const bumpToday = () => {
-      // The server counts first calls across history, so recalls cannot advance the target.
+      // Server-counted: distinct leads called today, recalls included.
       void fetch('/api/rep/my-stats?period=today').then(async response => {
         if (!response.ok) return
         const stats = await response.json()
-        if (typeof stats.funnel?.calls_made === 'number') setTodayCalled(stats.funnel.calls_made)
+        if (typeof stats.leadsCalledToday === 'number') setTodayCalled(stats.leadsCalledToday)
       }).catch(() => {})
     }
 
@@ -375,6 +375,22 @@ export function CallModeClient({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [phase, panelOpen, runAction, skip])
+
+  // Save running tallies while live, so a session whose tab is closed without
+  // "End session" still shows its calls. Debounced: skips can come in bursts.
+  React.useEffect(() => {
+    if (phase !== 'live' || (called === 0 && skipped === 0)) return
+    const timer = setTimeout(() => {
+      if (!sessionIdRef.current) return
+      void fetch(`/api/call-sessions/${sessionIdRef.current}`, {
+        method:    'PATCH',
+        headers:   { 'Content-Type': 'application/json' },
+        body:      JSON.stringify({ calls_logged: called, skipped, outcomes: tally }),
+        keepalive: true,
+      }).catch(() => {})
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [phase, called, skipped, tally])
 
   // Finalize the logged session once the summary is reached (queue exhausted or
   // End session). Stamps the final tallies + ended_at exactly once.
