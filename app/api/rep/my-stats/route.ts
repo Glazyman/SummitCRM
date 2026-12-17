@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getActor } from '@/lib/auth/actor'
 import { selectAll } from '@/lib/supabase/select-all'
-import { firstCalls, inCallPeriod } from '@/lib/first-calls'
+import { dailyCalls, inCallPeriod } from '@/lib/first-calls'
 
 function periodRange(period: string) {
   const now   = new Date()
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
         .select('id, lead_id, outcome, called_at')
         .eq('workspace_id', wsId)
         .eq('logged_by', uid)
-        .lt('called_at', range.end).order('id').range(from, to)),
+        .gte('called_at', range.start).lt('called_at', range.end).order('id').range(from, to)),
       admin.from('follow_ups')
         .select('completed_at, due_at')
         .eq('workspace_id', wsId)
@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
         .gte('created_at', startOfToday.toISOString()),
     ])
 
-    const calls = inCallPeriod(firstCalls(history), range.start, range.end)
+    const calls = dailyCalls(history)
     const followUps = (followUpsRes.data ?? []) as Array<{ completed_at: string | null; due_at: string }>
     const leads     = (leadsRes.data ?? []) as Array<{ status: string }>
     const callsTodayRows = calls.filter(c => c.called_at >= startOfToday.toISOString())
@@ -86,9 +86,8 @@ export async function GET(req: NextRequest) {
     const conversationsToday = new Set(callsTodayRows.filter(c => c.outcome === 'answered' || c.outcome === 'callback_requested').map(c => c.lead_id)).size
 
     return NextResponse.json({
-      calls:              new Set(calls.map(c => c.lead_id)).size,
+      calls:              calls.length,
       // Distinct leads called today, recalls included — the Call Mode counter.
-      // Everything else in this response counts first-ever calls only.
       leadsCalledToday:   new Set(inCallPeriod(history, startOfToday.toISOString(), range.end).map(c => c.lead_id)).size,
       callsByOutcome,
       followUpsPending:   followUps.filter(f => !f.completed_at).length,

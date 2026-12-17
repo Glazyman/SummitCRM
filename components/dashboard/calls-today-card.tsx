@@ -56,7 +56,7 @@ export function CallsTodayCard() {
         </button>
       </div>
 
-      <p className="px-5 py-2 text-xs text-muted-foreground">First calls today · each lead counts once</p>
+      <p className="px-5 py-2 text-xs text-muted-foreground">Includes repeat calls · each lead counts once</p>
       <div className="max-h-[320px] overflow-y-auto">
         {loading ? (
           // Skeleton rows — fixed height matches the real cards so the

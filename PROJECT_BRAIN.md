@@ -236,7 +236,8 @@ activity_type: lead_created | lead_status_changed  -- ⚠️ NO 'lead_updated' i
 | `get_unique_leads_called(ws, user_id, since)` | Count of distinct leads called (dashboard KPI) |
 | `get_unique_leads_called_by_rep(ws, date)` | Per-rep daily call counts for rep performance panel |
 | `get_unique_leads_called_by_rep_range(ws, start, end)` | Per-rep call counts for date range |
-| `get_dashboard_first_calls(ws, user, since, today)` | Dashboard first-call counts: leads whose first call (any rep) ≥ since, and leads whose first call by `user` ≥ today. **SECURITY INVOKER** (RLS-scoped). Migration `20261028000001`, applied 2026-10-28. Replaces paging all `call_logs` + JS `firstCalls()` in `dashboard/page.tsx`. |
+| `get_dashboard_daily_calls(ws, user, since, today)` | Dashboard call counts since 2026-12-17: one per rep/lead/Eastern day, plus distinct leads `user` called since `today`. SECURITY INVOKER. Migration `20261217000001`. |
+| `get_dashboard_first_calls(ws, user, since, today)` (unused since 2026-12-17) | Dashboard first-call counts: leads whose first call (any rep) ≥ since, and leads whose first call by `user` ≥ today. **SECURITY INVOKER** (RLS-scoped). Migration `20261028000001`, applied 2026-10-28. Replaces paging all `call_logs` + JS `firstCalls()` in `dashboard/page.tsx`. |
 | `get_call_stats_by_rep(ws, start, end)` | `[{logged_by, outcome, cnt}]` as jsonb (bypasses row cap) |
 | `lead_search_match(haystack, query)` | IMMUTABLE helper (2026-06-11) — tokenizes `query` on whitespace; true only if EVERY token is a substring of `haystack`. Used by all lead/pipeline/bulk search RPCs so multi-word "First Last" queries match (see Quirk 21). |
 | `get_users_by_ids(ids[])` | SECURITY DEFINER — returns user display info without auth.users permission |
@@ -1764,7 +1765,7 @@ The lead side-panel/detail **edit** mode only exposed a single email + single ph
 ---
 
 ### Session 2026-12-17 (Call Mode "not saving calls" report)
-- **Calls were saving** (60 rows on 12-17 by 11 AM ET, no failed inserts). The "Today N/100" counter counts first-ever calls only (2026-10-21 definition), so a rep working the "Everything"/retry queue saw 9 of 60. **Changed per owner:** the Call Mode counter (setup + live) now counts distinct leads called today, recalls included (`leadsCalledToday` in `/api/rep/my-stats`). Dashboard and analytics stay first-call-only, so they can show a lower number.
+- **Calls were saving** (60 rows on 12-17 by 11 AM ET, no failed inserts). The "Today N/100" counter counts first-ever calls only (2026-10-21 definition), so a rep working the "Everything"/retry queue saw 9 of 60. **Changed per owner:** the Call Mode counter (setup + live) now counts distinct leads called today, recalls included (`leadsCalledToday` in `/api/rep/my-stats`). **Dashboard too (owner request, same day):** stat cards, Rep Performance, My Activity and the today list use `dailyCalls()` / `get_dashboard_daily_calls` (migration `20261217000001`): one call per rep/lead/day, recalls included. Supersedes the 2026-10-21 first-call-only rule there. `/analytics` and its CSV are still first-call-only.
 - **Fixed:** `call_sessions` totals were written only on "End session", so abandoned sessions showed 0 logged. The client now saves running tallies 500ms after each change; the PATCH route ignores a running save once `ended_at` is set. Older unended sessions are not backfilled.
 
 ### Session 2026-12-16 (Call Mode outage + slow lead panel)

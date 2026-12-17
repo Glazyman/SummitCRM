@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getActor } from '@/lib/auth/actor'
 import { selectAll } from '@/lib/supabase/select-all'
-import { firstCalls } from '@/lib/first-calls'
+import { dailyCalls } from '@/lib/first-calls'
 
 export async function GET() {
   try {
@@ -21,6 +21,7 @@ export async function GET() {
       .select('id, lead_id, outcome, duration_sec, notes, called_at, lead:leads!inner(id, first_name, last_name, email, company)')
       .eq('workspace_id', member.workspace_id)
       .eq('logged_by', user.id)
+      .gte('called_at', start.toISOString())
       .order('called_at', { ascending: false }).order('id').range(from, to))
 
     const rows = ((data ?? []) as Array<{
@@ -35,7 +36,7 @@ export async function GET() {
         | { id: string; first_name: string | null; last_name: string | null; email: string; company: string | null }
         | null
     }>)
-    const calls = firstCalls(rows).filter(row => Date.parse(row.called_at) >= start.getTime()).sort((a, b) => Date.parse(b.called_at) - Date.parse(a.called_at)).map((row) => {
+    const calls = dailyCalls(rows).sort((a, b) => Date.parse(b.called_at) - Date.parse(a.called_at)).map((row) => {
       const lead = Array.isArray(row.lead) ? (row.lead[0] ?? null) : row.lead
       const name = lead ? ([lead.first_name, lead.last_name].filter(Boolean).join(' ') || lead.email) : 'Lead'
       return {

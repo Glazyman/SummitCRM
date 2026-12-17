@@ -25,7 +25,7 @@ interface RepStat {
   followUpsCompleted: number
   leadsAssigned:     number
   leadsActive:       number
-  /** Unique leads this rep called in the selected period. */
+  /** Calls by this rep in the selected period, each lead once per day. */
   leadsCalledInPeriod: number
   /** Daily target (workspace default + per-rep override). */
   dailyCallTarget:     number
@@ -46,8 +46,8 @@ const OUTCOME_META: Record<string, { label: string; color: string }> = {
 }
 
 // ── Donut chart for call outcomes ─────────────────────────────────────────
-// Center and outcomes count first calls only; repeat logs never add leads.
-function CallDonut({ reps, uniqueLeads }: { reps: RepStat[]; uniqueLeads: number }) {
+// Center and outcomes count each lead once per rep per day, recalls included.
+function CallDonut({ reps, totalCalls }: { reps: RepStat[]; totalCalls: number }) {
   const totals: Record<string, number> = {}
   for (const rep of reps) {
     for (const [outcome, count] of Object.entries(rep.callsByOutcome)) {
@@ -96,10 +96,10 @@ function CallDonut({ reps, uniqueLeads }: { reps: RepStat[]; uniqueLeads: number
             />
           </PieChart>
         </ResponsiveContainer>
-        {/* Center label — leads called once */}
+        {/* Center label — total calls */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-bold leading-none">{uniqueLeads}</span>
-          <span className="text-[11px] text-muted-foreground">leads called</span>
+          <span className="text-2xl font-bold leading-none">{totalCalls}</span>
+          <span className="text-[11px] text-muted-foreground">calls</span>
         </div>
       </div>
       {/* Legend */}
@@ -128,7 +128,7 @@ function RepCallBars({ reps }: { reps: RepStat[] }) {
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium truncate max-w-[120px]">{rep.name.split(' ')[0]}</span>
               <span className="text-muted-foreground">
-                <span className="font-medium text-foreground">{rep.leadsCalledInPeriod}</span> leads
+                <span className="font-medium text-foreground">{rep.leadsCalledInPeriod}</span> calls
               </span>
             </div>
             {rep.calls > 0 ? (
@@ -188,7 +188,7 @@ export function RepPerformancePanel() {
   const [historyStart, setHistoryStart] = React.useState<string>()
   const dates = React.useMemo(() => resolveDateRange(preset, day, customRange.from, customRange.through), [preset, day, customRange])
   const [reps, setReps]       = React.useState<RepStat[]>([])
-  const [uniqueLeads, setUniqueLeads] = React.useState(0)   // unique leads called in range (per person)
+  const [totalCalls, setTotalCalls] = React.useState(0) 
   const [loading, setLoading] = React.useState(true)
   const [error, setError]     = React.useState<string | null>(null)
 
@@ -204,7 +204,7 @@ export function RepPerformancePanel() {
       if (request !== requestId.current) return
       setHistoryStart(json.historyStart)
       setReps(json.reps ?? [])
-      setUniqueLeads(json.uniqueLeads ?? 0)
+      setTotalCalls(json.totalCalls ?? 0)
     } catch (err) {
       if (request === requestId.current) setError(err instanceof Error ? err.message : 'Failed to load')
     } finally {
@@ -227,7 +227,7 @@ export function RepPerformancePanel() {
   }, [preset, day, load])
 
   // Single-day views (Today or a picked day) show the per-rep daily-target
-  // progress bar; the rolling ranges show a plain count of unique leads.
+  // progress bar; the rolling ranges show a plain call count.
   const isToday = preset === 'today' || preset === 'day'
 
   return (
@@ -265,11 +265,11 @@ export function RepPerformancePanel() {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3 flex items-center gap-1.5">
                 <Phone className="h-3 w-3" /> Call Outcomes
               </p>
-              <CallDonut reps={reps} uniqueLeads={uniqueLeads} />
-              <p className="mt-2 text-xs text-muted-foreground">Each lead counts once, on its first call date.</p>
+              <CallDonut reps={reps} totalCalls={totalCalls} />
+              <p className="mt-2 text-xs text-muted-foreground">Includes repeat calls. Each lead counts once per day.</p>
             </div>
             <div className="p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">Leads called per Rep</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">Calls per Rep</p>
               <CallsByRepPanel reps={reps} />
             </div>
           </div>
@@ -284,8 +284,8 @@ export function RepPerformancePanel() {
                   <tr className="border-b border-border bg-muted/40">
                     <th className="px-5 py-3 text-left text-xs font-medium text-muted-foreground">Rep</th>
                     <th className="px-4 py-3 text-center text-xs font-medium text-muted-foreground"
-                        title="Unique leads called in the selected period">
-                      {isToday ? 'Calls / Target' : 'Leads called'}
+                        title="Calls in the selected period, each lead once per day">
+                      {isToday ? 'Calls / Target' : 'Calls'}
                     </th>
                     {isToday && (
                       <th className="px-4 py-3 text-center text-xs font-medium text-muted-foreground"

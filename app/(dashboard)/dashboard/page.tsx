@@ -118,9 +118,9 @@ async function DashboardStats({
         href="/pipeline"
       />
       <StatCard
-        title="Leads Called"
-        value={formatNumber(metrics.leadsCalled)}
-        description="last 30 days · once per lead"
+        title="Calls"
+        value={formatNumber(metrics.calls30d)}
+        description="last 30 days · includes repeat calls"
         icon={PhoneCall}
         color="purple"
       />
@@ -159,7 +159,7 @@ type DashboardMetrics = {
   totalLeads:       number
   leadsContacted:   number
   dealsInPipeline:  number
-  leadsCalled:      number
+  calls30d:         number
   callsToday:       number
   dailyCallTarget:  number
   unreadNotifications: number
@@ -171,7 +171,7 @@ function emptyDashboardMetrics(): DashboardMetrics {
     totalLeads:          0,
     leadsContacted:      0,
     dealsInPipeline:     0,
-    leadsCalled:         0,
+    calls30d:            0,
     callsToday:          0,
     dailyCallTarget:     100,
     unreadNotifications: 0,
@@ -246,9 +246,9 @@ async function getDashboardMetrics(
         p_user_id:      userId,
         p_since:        new Date(0).toISOString(),
       })
-  // First-call counts run in Postgres (RLS-scoped) instead of paging every
-  // call_logs row here and deduping in JS.
-  const firstCallsQuery = supabaseAny.rpc('get_dashboard_first_calls', {
+  // Call counts run in Postgres (RLS-scoped). Each lead counts once per rep
+  // per day, recalls included — same basis as dailyCalls().
+  const callCountsQuery = supabaseAny.rpc('get_dashboard_daily_calls', {
     p_workspace_id: workspaceId,
     p_user_id:      userId,
     p_since:        weekAgo.toISOString(),
@@ -259,7 +259,7 @@ async function getDashboardMetrics(
     contactedRes,
     followUpsDueResult,
     workspaceResult,
-    firstCallsRes,
+    callCountsRes,
     dealsRes,
   ] = await Promise.all([
     totalLeadsQuery,
@@ -270,14 +270,13 @@ async function getDashboardMetrics(
       .select('settings')
       .eq('id', workspaceId)
       .single(),
-    firstCallsQuery,
+    callCountsQuery,
     dealsInPipelineQuery,
   ])
 
-  // Leads called in the last 30 days (unique — one per lead).
-  const firstCallsRow = (firstCallsRes.data as Array<{ leads_called: number; calls_today: number }> | null)?.[0]
-  const leadsCalled = Number(firstCallsRow?.leads_called ?? 0)
-  const callsToday  = Number(firstCallsRow?.calls_today ?? 0)
+  const callCounts = (callCountsRes.data as Array<{ calls: number; calls_today: number }> | null)?.[0]
+  const calls30d   = Number(callCounts?.calls ?? 0)
+  const callsToday = Number(callCounts?.calls_today ?? 0)
 
   const dailyCallTarget = resolveDailyCallTarget(
     (workspaceResult.data as { settings?: Record<string, unknown> } | null)?.settings,
@@ -291,7 +290,7 @@ async function getDashboardMetrics(
       ? ((contactedRes as { count: number | null }).count ?? 0)
       : Number((contactedRes as { data: number | null }).data ?? 0),
     dealsInPipeline:     dealsRes.count ?? 0,
-    leadsCalled,
+    calls30d,
     callsToday,
     dailyCallTarget,
     unreadNotifications: 0,

@@ -77,10 +77,10 @@ function CallDonut({ stats }: { stats: MyStats }) {
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-3xl font-bold leading-none">{stats.calls}</span>
-          <span className="text-[11px] text-muted-foreground">leads called</span>
+          <span className="text-[11px] text-muted-foreground">calls</span>
         </div>
       </div>
-      <p className="text-center text-[11px] text-muted-foreground">Each lead counts once, on its first call date.</p>
+      <p className="text-center text-[11px] text-muted-foreground">Includes repeat calls. Each lead counts once per day.</p>
       {/* Outcome breakdown */}
       <div className="mt-2 space-y-1">
         {data.map(d => (

@@ -12,7 +12,7 @@ import { createServerClient, createAdminClient } from '@/lib/supabase/server'
 import { resolveDailyCallTarget } from '@/lib/call-targets'
 import { getUsersById } from '@/lib/users'
 import { selectAll } from '@/lib/supabase/select-all'
-import { firstCalls, inCallPeriod } from '@/lib/first-calls'
+import { dailyCalls, inCallPeriod } from '@/lib/first-calls'
 
 /** Parse "YYYY-MM-DD" into a Date at local midnight. Falls back to today. */
 function parseAnchor(raw: string | null): Date {
@@ -94,7 +94,7 @@ export async function GET(req: NextRequest) {
     }
     const wsId = member.workspace_id
 
-    // First calls are selected across history before applying the date window.
+    // Full call history is loaded because historyStart needs the earliest call.
     const [membersRes, followUpsRes, leadsRes, workspaceRes, callLeadRows] = await Promise.all([
       admin.from('workspace_members').select('user_id, role').eq('workspace_id', wsId).eq('is_active', true),
       selectAll<{ assigned_to: string; completed_at: string | null; due_at: string }>((from, to) =>
@@ -108,8 +108,8 @@ export async function GET(req: NextRequest) {
         admin.from('call_logs').select('id, lead_id, called_at, logged_by, outcome').eq('workspace_id', wsId)
           .lt('called_at', range.end).order('id').range(from, to)),
     ])
-    const uniqueLeads = inCallPeriod(firstCalls(callLeadRows), range.start, range.end).length
-    const firstByRep = inCallPeriod(firstCalls(callLeadRows, true), range.start, range.end)
+    // One call per rep/lead/day, recalls included.
+    const periodCalls = dailyCalls(inCallPeriod(callLeadRows, range.start, range.end))
     // Earliest and latest call each rep logged in the window — any call, repeats included.
     const firstCallAtByRep = new Map<string, string>()
     const lastCallAtByRep  = new Map<string, string>()
@@ -156,8 +156,8 @@ export async function GET(req: NextRequest) {
       .map(m => {
         const uid = m.user_id
 
-        // First calls by this rep, within the selected period
-        const myCalls = firstByRep.filter(c => c.logged_by === uid)
+        // This rep's calls within the selected period
+        const myCalls = periodCalls.filter(c => c.logged_by === uid)
         const callsByOutcome: Record<string, number> = {}
         for (const call of myCalls) callsByOutcome[call.outcome] = (callsByOutcome[call.outcome] ?? 0) + 1
 
@@ -187,7 +187,7 @@ export async function GET(req: NextRequest) {
           followUpsCompleted: fuCompleted,
           leadsAssigned:    myLeads.length,
           leadsActive:      active,
-          // Unique leads called in the selected period (day/week/month).
+          // Calls in the selected period, each lead once per day.
           // Plus the rep's daily target — UI decides whether to show
           // "X / Target" (day view) or just "X" (week/month view).
           leadsCalledInPeriod: myCalls.length,
@@ -199,7 +199,7 @@ export async function GET(req: NextRequest) {
       })
       .sort((a, b) => b.leadsCalledInPeriod - a.leadsCalledInPeriod)
 
-    return NextResponse.json({ reps, range, uniqueLeads, historyStart: callLeadRows.reduce<string | undefined>((first, call) => !first || call.called_at < first ? call.called_at : first, undefined) })
+    return NextResponse.json({ reps, range, totalCalls: periodCalls.length, historyStart: callLeadRows.reduce<string | undefined>((first, call) => !first || call.called_at < first ? call.called_at : first, undefined) })
   } catch (err) {
     console.error('[GET /api/admin/rep-performance]', err)
     return NextResponse.json({ error: 'Failed to load rep performance' }, { status: 500 })
